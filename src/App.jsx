@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {Atom,ArrowLeft,BookOpen,Check,FlaskConical,Lightbulb,RotateCcw,Sparkles,Menu,X,Play,HelpCircle} from 'lucide-react';
 import Scene3D from './Scene3D.jsx';
 import BalanceScale3D from './BalanceScale3D.jsx';
@@ -22,8 +22,8 @@ export default function App(){
  },[]);
 
  const r=reactions[reaction],stats=reactionStats(r,coeff),balanced=stats.elements.length>0&&stats.elements.every(el=>(stats.left[el]||0)===(stats.right[el]||0)),tilt=Math.max(-0.34,Math.min(0.34,(stats.leftMass-stats.rightMass)/Math.max(stats.leftMass,stats.rightMass,1)*0.62));
- const leftItems=r.left.flatMap((formula,i)=>Array.from({length:Math.min(4,Math.max(0,Number(coeff[i])||0))},()=>formula));
- const rightItems=r.right.flatMap((formula,i)=>Array.from({length:Math.min(4,Math.max(0,Number(coeff[r.left.length+i])||0))},()=>formula));
+ const leftItems=useMemo(()=>r.left.flatMap((formula,i)=>Array.from({length:Math.min(4,Math.max(0,Number(coeff[i])||0))},()=>formula)),[r,coeff]);
+ const rightItems=useMemo(()=>r.right.flatMap((formula,i)=>Array.from({length:Math.min(4,Math.max(0,Number(coeff[r.left.length+i])||0))},()=>formula)),[r,coeff]);
  const set=(i,v)=>{setCoeff(a=>a.map((x,j)=>j===i?v:x));setChecked(false)};
  const reset=()=>{setCoeff(['1','1','1','1']);setChecked(false)};
  return <div className="shell">
