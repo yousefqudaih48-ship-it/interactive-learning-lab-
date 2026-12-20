@@ -1,34 +1,303 @@
-import{useEffect,useRef}from'react';import*as THREE from'three';
-export default function BalanceScale3D({tilt=0,balanced=false}){
- const host=useRef(null),tiltRef=useRef(tilt);
- tiltRef.current=tilt;
- useEffect(()=>{
-  const el=host.current;if(!el)return;
-  const scene=new THREE.Scene();const camera=new THREE.PerspectiveCamera(34,el.clientWidth/el.clientHeight,.1,100);camera.position.set(0,2.15,7.8);camera.lookAt(0,1.15,0);
-  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.setSize(el.clientWidth,el.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;el.appendChild(renderer.domElement);
-  scene.add(new THREE.AmbientLight(0xffffff,1.8));const key=new THREE.DirectionalLight(0x9ce8d4,3.2);key.position.set(-3,5,5);scene.add(key);const fill=new THREE.PointLight(0x8d83ff,18,18);fill.position.set(4,2,3);scene.add(fill);
-  const mat=(color,metalness=.35,roughness=.3)=>new THREE.MeshStandardMaterial({color,metalness,roughness});
-  const gold=mat(0xd9b77b,.72,.24),mint=mat(0x78d2bc,.55,.25),dark=mat(0x29464a,.55,.3),panMat=mat(0xa6d9ca,.55,.28);
-  const base=new THREE.Mesh(new THREE.CylinderGeometry(.9,1.08,.22,48),dark);base.position.y=.16;scene.add(base);
-  const foot=new THREE.Mesh(new THREE.CylinderGeometry(.23,.34,.18,32),gold);foot.position.y=.34;scene.add(foot);
-  const pillar=new THREE.Mesh(new THREE.CylinderGeometry(.075,.11,1.65,24),gold);pillar.position.y=1.2;scene.add(pillar);
-  const pivot=new THREE.Mesh(new THREE.SphereGeometry(.19,32,24),mint);pivot.position.y=2.12;scene.add(pivot);
-  const beamGroup=new THREE.Group();beamGroup.position.set(0,2.12,0);scene.add(beamGroup);
-  const beam=new THREE.Mesh(new THREE.BoxGeometry(4.35,.12,.18),gold);beamGroup.add(beam);
-  const capGeo=new THREE.SphereGeometry(.13,24,20);
-  for(const x of [-2.08,2.08]){const cap=new THREE.Mesh(capGeo,mint);cap.position.set(x,0,0);beamGroup.add(cap)}
-  const makePan=x=>{
-   const cable=new THREE.Mesh(new THREE.CylinderGeometry(.018,.018,.95,12),mint);cable.position.set(x,-.53,0);beamGroup.add(cable);
-   const panGroup=new THREE.Group();panGroup.position.set(x,-1.04,0);beamGroup.add(panGroup);
-   const dish=new THREE.Mesh(new THREE.CylinderGeometry(.62,.52,.1,48,1,true),panMat);dish.position.y=-.02;panGroup.add(dish);
-   const rim=new THREE.Mesh(new THREE.TorusGeometry(.59,.035,10,48),gold);rim.rotation.x=Math.PI/2;rim.position.y=.03;panGroup.add(rim);
-   const plate=new THREE.Mesh(new THREE.CylinderGeometry(.52,.52,.035,48),dark);plate.position.y=-.075;panGroup.add(plate);
-  };
-  makePan(-2.08);makePan(2.08);
-  const resize=()=>{const w=Math.max(1,el.clientWidth),h=Math.max(1,el.clientHeight);camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h)};
-  const obs=new ResizeObserver(resize);obs.observe(el);let frame;
-  const animate=()=>{frame=requestAnimationFrame(animate);beamGroup.rotation.z+=(tiltRef.current-beamGroup.rotation.z)*.075;renderer.render(scene,camera)};animate();
-  return()=>{cancelAnimationFrame(frame);obs.disconnect();renderer.dispose();renderer.domElement.remove();scene.traverse(o=>{o.geometry?.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}})};
- },[]);
- return <div className={'balance-3d '+(balanced?'is-balanced':'')} ref={host} aria-label="ميزان كيميائي ثلاثي الأبعاد"/>;
+import { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+const ELEMENTS = {
+  H: 0xf2f5f3,
+  O: 0xe4574a,
+  N: 0x3979c5,
+  C: 0x35434a,
+  S: 0xe2bd55
+};
+
+function formulaAtoms(formula) {
+  const normalized = String(formula || '').replace(/[₀-₉]/g, d => String('₀₁₂₃₄₅₆₇₈₉'.indexOf(d)));
+  const atoms = [];
+  for (const match of normalized.matchAll(/([A-Z][a-z]?)(\d*)/g)) {
+    const count = Math.min(4, Math.max(1, Number(match[2] || 1)));
+    for (let i = 0; i < count; i++) atoms.push(match[1]);
+  }
+  return atoms.length ? atoms : ['H'];
+}
+
+function makeMolecule(formula, materials) {
+  const group = new THREE.Group();
+  const atoms = formulaAtoms(formula);
+  const positions = atoms.length === 1
+    ? [[0, 0, 0]]
+    : atoms.length === 2
+      ? [[-.22, 0, 0], [.22, 0, 0]]
+      : atoms.map((_, i) => {
+          const angle = (i / atoms.length) * Math.PI * 2;
+          return [Math.cos(angle) * .25, i === 0 ? .1 : -.08, Math.sin(angle) * .2];
+        });
+
+  atoms.forEach((element, i) => {
+    const radius = element === 'H' ? .105 : .16;
+    const atom = new THREE.Mesh(new THREE.SphereGeometry(radius, 18, 14), materials[element] || materials.C);
+    atom.position.set(...positions[i]);
+    atom.castShadow = true;
+    group.add(atom);
+    if (i > 0) {
+      const start = new THREE.Vector3(...positions[0]);
+      const end = new THREE.Vector3(...positions[i]);
+      const direction = new THREE.Vector3().subVectors(end, start);
+      const bond = new THREE.Mesh(
+        new THREE.CylinderGeometry(.025, .025, direction.length(), 8),
+        materials.bond
+      );
+      bond.position.copy(start).add(end).multiplyScalar(.5);
+      bond.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+      group.add(bond);
+    }
+  });
+  return group;
+}
+
+export default function BalanceScale3D({ tilt = 0, balanced = false, leftItems = [], rightItems = [] }) {
+  const host = useRef(null);
+  const tiltRef = useRef(tilt);
+  const leftItemsRef = useRef(leftItems);
+  const rightItemsRef = useRef(rightItems);
+  const contentsRef = useRef({ left: null, right: null });
+
+  tiltRef.current = tilt;
+  leftItemsRef.current = leftItems;
+  rightItemsRef.current = rightItems;
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x0b2028, 11, 25);
+
+    const camera = new THREE.PerspectiveCamera(42, 1, .1, 60);
+    camera.position.set(4.8, 3.35, 7.3);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    el.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.35, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = .06;
+    controls.enablePan = false;
+    controls.minDistance = 5;
+    controls.maxDistance = 12;
+    controls.maxPolarAngle = Math.PI * .56;
+    controls.minPolarAngle = Math.PI * .2;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = .65;
+    renderer.domElement.addEventListener('pointerdown', () => { controls.autoRotate = false; }, { once: true });
+
+    scene.add(new THREE.HemisphereLight(0xc8e8f1, 0x20332d, 1.05));
+    const key = new THREE.DirectionalLight(0xffffff, 2.3);
+    key.position.set(4, 7, 5);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    scene.add(key);
+    const rim = new THREE.PointLight(0xd9a24d, 14, 18);
+    rim.position.set(-4, 3, -3);
+    scene.add(rim);
+    const fill = new THREE.PointLight(0x45bda9, 10, 18);
+    fill.position.set(4, 2, -3);
+    scene.add(fill);
+
+    const material = (color, metalness = .45, roughness = .3) =>
+      new THREE.MeshStandardMaterial({ color, metalness, roughness });
+    const materials = {
+      H: material(ELEMENTS.H, .12, .25),
+      O: material(ELEMENTS.O, .18, .28),
+      N: material(ELEMENTS.N, .2, .28),
+      C: material(ELEMENTS.C, .35, .3),
+      S: material(ELEMENTS.S, .45, .3),
+      bond: material(0xb8c9c5, .6, .28),
+      brass: material(0xc9973f, .82, .25),
+      dark: material(0x263940, .65, .32),
+      pan: material(0xb58a43, .7, .28)
+    };
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.38, .26, 48), materials.dark);
+    base.position.y = .13;
+    base.castShadow = base.receiveShadow = true;
+    scene.add(base);
+
+    const baseRing = new THREE.Mesh(new THREE.TorusGeometry(1.1, .045, 10, 56), materials.brass);
+    baseRing.rotation.x = Math.PI / 2;
+    baseRing.position.y = .28;
+    scene.add(baseRing);
+
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(.09, .15, 2.35, 20), materials.brass);
+    pillar.position.y = 1.48;
+    pillar.castShadow = true;
+    scene.add(pillar);
+
+    const pivotCap = new THREE.Mesh(new THREE.SphereGeometry(.2, 24, 18), materials.brass);
+    pivotCap.position.y = 2.68;
+    pivotCap.castShadow = true;
+    scene.add(pivotCap);
+
+    const beamPivot = new THREE.Group();
+    beamPivot.position.y = 2.62;
+    scene.add(beamPivot);
+
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(5.35, .11, .17), materials.brass);
+    beam.castShadow = true;
+    beamPivot.add(beam);
+
+    [-2.58, 2.58].forEach(x => {
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(.105, 18, 14), materials.brass);
+      tip.position.set(x, 0, 0);
+      beamPivot.add(tip);
+    });
+
+    function makePan(sideX) {
+      const group = new THREE.Group();
+      group.position.set(sideX, 0, 0);
+      const rodLength = .96;
+      [-.38, 0, .38].forEach((offset, i) => {
+        const top = new THREE.Vector3(offset, -.02, i === 1 ? .25 : -.2);
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(.014, .014, rodLength, 8), materials.dark);
+        rod.position.set(offset / 2, -rodLength / 2, top.z / 2);
+        rod.rotation.z = Math.atan2(offset, rodLength);
+        rod.rotation.x = -Math.atan2(top.z, rodLength);
+        group.add(rod);
+      });
+
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(.72, .52, .14, 40), materials.pan);
+      dish.position.y = -rodLength - .04;
+      dish.castShadow = dish.receiveShadow = true;
+      group.add(dish);
+
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(.68, .035, 10, 48), materials.brass);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = -rodLength + .035;
+      group.add(rim);
+
+      const content = new THREE.Group();
+      content.position.y = -rodLength + .23;
+      group.add(content);
+      beamPivot.add(group);
+      return { group, content };
+    }
+
+    const leftPan = makePan(-2.58);
+    const rightPan = makePan(2.58);
+    contentsRef.current = { left: leftPan.content, right: rightPan.content };
+
+    function fillPan(target, items) {
+      while (target.children.length) {
+        const child = target.children.pop();
+        target.remove(child);
+        child.traverse(object => {
+          if (object.geometry) object.geometry.dispose();
+          if (object.material && !Array.isArray(object.material)) object.material.dispose();
+        });
+      }
+      const visibleItems = (items || []).slice(0, 4);
+      visibleItems.forEach((formula, index) => {
+        const molecule = makeMolecule(formula, materials);
+        const angle = (index / Math.max(visibleItems.length, 1)) * Math.PI * 2;
+        const spread = visibleItems.length > 1 ? .36 : 0;
+        molecule.position.set(Math.cos(angle) * spread, -.04 + (index % 2) * .08, Math.sin(angle) * spread);
+        molecule.rotation.y = angle + .5;
+        molecule.scale.setScalar(.001);
+        molecule.userData.targetScale = visibleItems.length > 3 ? .72 : .9;
+        target.add(molecule);
+      });
+    }
+
+    fillPan(leftPan.content, leftItemsRef.current);
+    fillPan(rightPan.content, rightItemsRef.current);
+
+    const resize = () => {
+      const width = Math.max(1, el.clientWidth);
+      const height = Math.max(1, el.clientHeight);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    resize();
+
+    const clock = new THREE.Clock();
+    let frame;
+    const animate = () => {
+      frame = requestAnimationFrame(animate);
+      const time = clock.getElapsedTime();
+      beamPivot.rotation.z += (tiltRef.current - beamPivot.rotation.z) * .055;
+      [leftPan, rightPan].forEach(pan => {
+        pan.group.rotation.z = -beamPivot.rotation.z * .65;
+        pan.content.children.forEach(molecule => {
+          const current = molecule.scale.x;
+          const target = molecule.userData.targetScale || .9;
+          const next = current + (target - current) * .075;
+          molecule.scale.setScalar(next);
+        });
+      });
+      pivotCap.rotation.y = time * .35;
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      controls.dispose();
+      renderer.dispose();
+      renderer.domElement.remove();
+      scene.traverse(object => {
+        if (object.geometry) object.geometry.dispose();
+        if (object.material) {
+          if (Array.isArray(object.material)) object.material.forEach(m => m.dispose());
+          else object.material.dispose();
+        }
+      });
+      contentsRef.current = { left: null, right: null };
+    };
+  }, []);
+
+  useEffect(() => {
+    const { left, right } = contentsRef.current;
+    if (!left || !right) return;
+    const rebuild = (target, items) => {
+      while (target.children.length) {
+        const child = target.children.pop();
+        target.remove(child);
+        child.traverse(object => {
+          if (object.geometry) object.geometry.dispose();
+          if (object.material && !Array.isArray(object.material)) object.material.dispose();
+        });
+      }
+      const materials = {
+        H: new THREE.MeshStandardMaterial({ color: ELEMENTS.H }),
+        O: new THREE.MeshStandardMaterial({ color: ELEMENTS.O }),
+        N: new THREE.MeshStandardMaterial({ color: ELEMENTS.N }),
+        C: new THREE.MeshStandardMaterial({ color: ELEMENTS.C }),
+        S: new THREE.MeshStandardMaterial({ color: ELEMENTS.S }),
+        bond: new THREE.MeshStandardMaterial({ color: 0xb8c9c5, metalness: .5 })
+      };
+      (items || []).slice(0, 4).forEach((formula, index, list) => {
+        const molecule = makeMolecule(formula, materials);
+        const angle = (index / Math.max(list.length, 1)) * Math.PI * 2;
+        const spread = list.length > 1 ? .36 : 0;
+        molecule.position.set(Math.cos(angle) * spread, -.04 + (index % 2) * .08, Math.sin(angle) * spread);
+        molecule.rotation.y = angle + .5;
+        molecule.scale.setScalar(.001);
+        molecule.userData.targetScale = list.length > 3 ? .72 : .9;
+        target.add(molecule);
+      });
+    };
+    rebuild(left, leftItems);
+    rebuild(right, rightItems);
+  }, [leftItems, rightItems]);
+
+  return <div className={'balance-3d ' + (balanced ? 'is-balanced' : '')} ref={host} aria-label="ميزان كيميائي ثلاثي الأبعاد قابل للتدوير" />;
 }
