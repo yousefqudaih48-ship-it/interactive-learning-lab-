@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {Atom,ArrowLeft,BookOpen,Check,FlaskConical,Lightbulb,RotateCcw,Sparkles,Menu,X,Play,HelpCircle} from 'lucide-react';
 import Scene3D from './Scene3D.jsx';
 import BalanceScale3D from './BalanceScale3D.jsx';
@@ -11,6 +11,16 @@ function reactionStats(r,coeff){const left={},right={};let leftMass=0,rightMass=
 const reactions=[{name:'تكوين الماء',left:['H₂','O₂'],right:['H₂O'],answer:[2,1,2],hint:'وازن الأكسجين أولاً، ثم الهيدروجين.'},{name:'تكوين الأمونيا',left:['N₂','H₂'],right:['NH₃'],answer:[1,3,2],hint:'وازن النيتروجين أولاً، ثم الهيدروجين.'},{name:'احتراق الميثان',left:['CH₄','O₂'],right:['CO₂','H₂O'],answer:[1,2,1,2],hint:'وازن الكربون ثم الهيدروجين، واترك الأكسجين للنهاية.'}];
 export default function App(){
  const[lesson,setLesson]=useState(0),[reaction,setReaction]=useState(0),[coeff,setCoeff]=useState(['1','1','1','1']),[checked,setChecked]=useState(false),[quiz,setQuiz]=useState(-1),[menu,setMenu]=useState(false);
+ useEffect(()=>{
+  const items=document.querySelectorAll('main > .hero, main > .principle, main > .explainer-section, main > .section, main > .lab-section, main > .quiz-section, main > footer, .hero-copy, .hero-art, .lesson, .lesson-detail, .lab-grid > .panel');
+  if(!('IntersectionObserver' in window)){items.forEach(el=>el.classList.add('scroll-visible'));return}
+  const observer=new IntersectionObserver(entries=>{
+   entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add('scroll-visible');observer.unobserve(entry.target)}})
+  },{threshold:.12,rootMargin:'0px 0px -45px 0px'});
+  items.forEach((el,i)=>{el.classList.add('scroll-reveal');el.style.setProperty('--reveal-delay',Math.min(i%5,4)*75+'ms');observer.observe(el)});
+  return()=>observer.disconnect();
+ },[]);
+
  const r=reactions[reaction],stats=reactionStats(r,coeff),balanced=stats.elements.length>0&&stats.elements.every(el=>(stats.left[el]||0)===(stats.right[el]||0)),tilt=Math.max(-0.34,Math.min(0.34,(stats.leftMass-stats.rightMass)/Math.max(stats.leftMass,stats.rightMass,1)*0.62));
  const set=(i,v)=>{setCoeff(a=>a.map((x,j)=>j===i?v:x));setChecked(false)};
  const reset=()=>{setCoeff(['1','1','1','1']);setChecked(false)};
