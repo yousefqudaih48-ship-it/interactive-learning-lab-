@@ -73,7 +73,7 @@ export default function BalanceScale3D({ tilt = 0, balanced = false, leftItems =
     scene.fog = new THREE.Fog(0x0b2028, 11, 25);
 
     const camera = new THREE.PerspectiveCamera(42, 1, .1, 60);
-    camera.position.set(4.8, 3.35, 7.3);
+    camera.position.set(0, 3.45, 9.2);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -231,8 +231,8 @@ export default function BalanceScale3D({ tilt = 0, balanced = false, leftItems =
     const animate = () => {
       frame = requestAnimationFrame(animate);
       const time = clock.getElapsedTime();
-      const targetTilt = Math.max(-0.42, Math.min(0.42, Number(tiltRef.current) || 0));
-      beamPivot.rotation.z += (targetTilt - beamPivot.rotation.z) * .09;
+      const targetTilt = Math.max(-0.62, Math.min(0.62, Number(tiltRef.current) || 0));
+      beamPivot.rotation.z += (targetTilt - beamPivot.rotation.z) * .12;
       [leftPan, rightPan].forEach(pan => {
         pan.group.rotation.z = -beamPivot.rotation.z;
         pan.content.children.forEach(molecule => {
