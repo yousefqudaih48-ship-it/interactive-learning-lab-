@@ -237,3 +237,8 @@ button,a,select,input{max-width:100%}
 .atom-comparison span{font:600 12px Alexandria;color:#e4efeb}
 .atom-comparison i{font-style:normal;color:#6c9990;font-size:12px}
 @media(max-width:620px){.balance-3d{height:190px}.scale-masses strong{font-size:21px}.atom-comparison{gap:6px}.atom-comparison>div{min-width:64px}}
+
+/* Gentle scroll-triggered reveal for lesson text and sections */
+.scroll-reveal{opacity:0;transform:translate3d(0,26px,0);transition:opacity .75s ease var(--reveal-delay,0ms),transform .75s cubic-bezier(.2,.7,.2,1) var(--reveal-delay,0ms);will-change:opacity,transform}
+.scroll-reveal.scroll-visible{opacity:1;transform:translate3d(0,0,0);will-change:auto}
+@media(prefers-reduced-motion:reduce){.scroll-reveal{opacity:1;transform:none;transition:none;will-change:auto}}
