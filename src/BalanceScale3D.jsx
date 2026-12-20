@@ -91,7 +91,7 @@ export default function BalanceScale3D({ tilt = 0, balanced = false, leftItems =
     controls.maxDistance = 12;
     controls.maxPolarAngle = Math.PI * .56;
     controls.minPolarAngle = Math.PI * .2;
-    controls.autoRotate = true;
+    controls.autoRotate = false;
     controls.autoRotateSpeed = .65;
     renderer.domElement.addEventListener('pointerdown', () => { controls.autoRotate = false; }, { once: true });
 
@@ -231,9 +231,10 @@ export default function BalanceScale3D({ tilt = 0, balanced = false, leftItems =
     const animate = () => {
       frame = requestAnimationFrame(animate);
       const time = clock.getElapsedTime();
-      beamPivot.rotation.z += (tiltRef.current - beamPivot.rotation.z) * .055;
+      const targetTilt = Math.max(-0.42, Math.min(0.42, Number(tiltRef.current) || 0));
+      beamPivot.rotation.z += (targetTilt - beamPivot.rotation.z) * .09;
       [leftPan, rightPan].forEach(pan => {
-        pan.group.rotation.z = -beamPivot.rotation.z * .65;
+        pan.group.rotation.z = -beamPivot.rotation.z;
         pan.content.children.forEach(molecule => {
           const current = molecule.scale.x;
           const target = molecule.userData.targetScale || .9;
